@@ -38,6 +38,15 @@ if (file_exists($ffprobe)) {
 }
 
 echo "\n==============================\n";
+echo "Cek kapasitas RAM untuk APCu\n";
+echo "==============================\n";
+
+print_r(apcu_sma_info());
+print_r(apcu_cache_info());
+
+echo 'Allocated memory: ' . ini_get('apc.shm_size');
+
+echo "\n==============================\n";
 echo "SHELL_EXEC TEST\n";
 echo "==============================\n";
 
@@ -73,12 +82,3 @@ echo "END\n";
 echo "==============================\n";
 
 echo "</pre>";
-
-echo "\n==============================\n";
-echo "Cek kapasitas RAM untuk APCu\n";
-echo "==============================\n";
-
-print_r(apcu_sma_info());
-print_r(apcu_cache_info());
-
-echo 'Allocated memory: ' . ini_get('apc.shm_size');
