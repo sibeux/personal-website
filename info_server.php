@@ -1,4 +1,5 @@
 <?php
+header('Content-Type: text/plain');
 
 $ffprobe = "/home/sibs6571/ffmpeg/ffprobe";
 
@@ -72,3 +73,12 @@ echo "END\n";
 echo "==============================\n";
 
 echo "</pre>";
+
+echo "\n==============================\n";
+echo "Cek kapasitas RAM untuk APCu\n";
+echo "==============================\n";
+
+print_r(apcu_sma_info());
+print_r(apcu_cache_info());
+
+echo 'Allocated memory: ' . ini_get('apc.shm_size');
