@@ -18,20 +18,28 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
                 <div>
                     <label class="block text-sm font-bold text-slate-700 mb-2">Total Dana (IDR)</label>
-                    <input type="number" id="totalDana" placeholder="Misal: 1000000" 
+                    <input type="text" inputmode="numeric" id="totalDana" placeholder="Misal: 1.000.000" 
                         class="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none text-xl font-semibold">
                 </div>
                 <div>
                     <label class="block text-sm font-bold text-slate-700 mb-2">Kurs 1 USD ke IDR</label>
-                    <input type="number" id="kursUsd" placeholder="16000" 
+                    <input type="text" inputmode="numeric" id="kursUsd" placeholder="16.000" 
                         class="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl focus:border-green-500 focus:outline-none text-xl font-semibold">
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
                 <div class="space-y-1">
                     <label class="text-xs font-bold text-slate-500 uppercase">S&P 500 (%)</label>
                     <input type="number" id="pct_sp500" class="pct-input w-full p-3 border-2 rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-500 uppercase">VTI (%)</label>
+                    <input type="number" id="pct_vti" class="pct-input w-full p-3 border-2 rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-500 uppercase">VXUS (%)</label>
+                    <input type="number" id="pct_vxus" class="pct-input w-full p-3 border-2 rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
                 </div>
                 <div class="space-y-1">
                     <label class="text-xs font-bold text-slate-500 uppercase">Nasdaq (%)</label>
@@ -68,7 +76,7 @@
     </div>
 
     <script>
-        const keys = ['sp500', 'nasdaq', 'btc', 'gold'];
+        const keys = ['sp500', 'vti', 'vxus', 'nasdaq', 'btc', 'gold'];
         
         window.onload = () => {
             // Load percentages
@@ -78,18 +86,38 @@
             });
             // Load kurs
             const savedKurs = localStorage.getItem('kurs_usd');
-            document.getElementById('kursUsd').value = savedKurs || 16000;
+            document.getElementById('kursUsd').value = formatThousands(savedKurs || 16000);
+            document.getElementById('totalDana').value = formatThousands(document.getElementById('totalDana').value);
             cekTotal();
         };
 
-        document.querySelectorAll('.pct-input, #kursUsd').forEach(input => {
+        document.querySelectorAll('.pct-input').forEach(input => {
             input.addEventListener('input', () => {
-                if(input.id === 'kursUsd') {
-                    localStorage.setItem('kurs_usd', input.value);
-                } else {
-                    localStorage.setItem(input.id, input.value);
-                }
+                localStorage.setItem(input.id, input.value);
                 cekTotal();
+            });
+        });
+
+        function formatThousands(value) {
+            const digits = String(value).replace(/\D/g, '');
+            return digits ? new Intl.NumberFormat('id-ID').format(Number(digits)) : '';
+        }
+
+        ['totalDana', 'kursUsd'].forEach(id => {
+            const input = document.getElementById(id);
+            input.addEventListener('input', () => {
+                const caret = input.selectionStart;
+                const digitsBeforeCaret = input.value.slice(0, caret).replace(/\D/g, '').length;
+                const formatted = formatThousands(input.value);
+                input.value = formatted;
+                let nextCaret = 0;
+                let digitsSeen = 0;
+                while (nextCaret < formatted.length && digitsSeen < digitsBeforeCaret) {
+                    if (/\d/.test(formatted[nextCaret])) digitsSeen++;
+                    nextCaret++;
+                }
+                input.setSelectionRange(nextCaret, nextCaret);
+                if (id === 'kursUsd') localStorage.setItem('kurs_usd', formatted.replace(/\D/g, ''));
             });
         });
 
@@ -108,8 +136,8 @@
         const formatUSD = (val) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
 
         function hitungAlokasi() {
-            const totalDana = parseFloat(document.getElementById('totalDana').value || 0);
-            const kurs = parseFloat(document.getElementById('kursUsd').value || 1);
+            const totalDana = parseFloat(document.getElementById('totalDana').value.replace(/\D/g, '') || 0);
+            const kurs = parseFloat(document.getElementById('kursUsd').value.replace(/\D/g, '') || 1);
             
             if (totalDana <= 0 || cekTotal() !== 100) {
                 alert("Cek kembali input dana dan pastikan total persentase 100%");
