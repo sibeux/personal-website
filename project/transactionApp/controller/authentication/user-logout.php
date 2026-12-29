@@ -4,10 +4,16 @@ $_SESSION = [];
 session_unset();
 session_destroy();
 
-unset($_COOKIE['id_user']);
-setcookie('id_user', '', time() - 3600, '/'); // empty value and old timestamp
+$isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+$cookieOpts = [
+    'expires' => time() - 3600,
+    'path' => '/',
+    'secure' => $isSecure,
+    'httponly' => true,
+    'samesite' => 'Lax',
+];
 
-unset($_COOKIE['token']);
-setcookie('token', '', time() - 3600, '/'); // empty value and old timestamp
+setcookie('id_user', '', $cookieOpts);
+setcookie('token', '', $cookieOpts);
 
 exit;

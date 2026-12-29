@@ -6,3 +6,6 @@ desktop.ini
 desktop.ini
 test/desktop.ini
 project/sihalal/uploads/
+.env
+.env.*
+**/config.local.php

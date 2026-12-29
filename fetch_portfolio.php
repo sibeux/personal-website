@@ -54,31 +54,42 @@ function extractLinks($extra_asset)
 }
 
 $items_per_page = 9;
-$page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
+$page = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
 $offset = ($page - 1) * $items_per_page;
 
-$query = "SELECT * FROM designs LIMIT $offset, $items_per_page";
-$result = mysqli_query($db, $query);
+$stmt = $db->prepare("SELECT UID, title, filter, type, asset_link, thumb_link, extra_link, p1_content, p2_content, caption_content FROM designs LIMIT ?, ?");
+if (!$stmt) {
+    error_log('fetch_portfolio prepare failed: ' . $db->error);
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'Internal server error']);
+    $db->close();
+    exit;
+}
+$stmt->bind_param('ii', $offset, $items_per_page);
+$stmt->execute();
+$result = $stmt->get_result();
 
 $portfolio_items = [];
+$apiKey = $gdrive_api_key['gdrive_api'] ?? '';
 
-while ($row = mysqli_fetch_array($result)) {
+while ($row = $result->fetch_assoc()) {
     $item = [
         'UID' => $row['UID'],
         'title' => $row['title'],
         'filter' => $row['filter'],
         'type' => $row['type'],
-        'asset_link' => checkUrlFromDrive($row['asset_link'], $gdrive_api_key['gdrive_api']),
-        'thumb_link' => checkUrlFromDrive($row['thumb_link'], $gdrive_api_key['gdrive_api']),
+        'asset_link' => checkUrlFromDrive($row['asset_link'], $apiKey),
+        'thumb_link' => checkUrlFromDrive($row['thumb_link'], $apiKey),
         'extra_link' => $row['extra_link'],
         'p1_content' => $row['p1_content'],
         'p2_content' => $row['p2_content'],
         'caption_content' => $row['caption_content'],
-        'gdrive_api' => $gdrive_api_key['gdrive_api']
     ];
 
     $portfolio_items[] = $item;
 }
+$stmt->close();
 
 $total_items_query = "SELECT COUNT(*) as count FROM designs";
 $total_items_result = mysqli_query($db, $total_items_query);

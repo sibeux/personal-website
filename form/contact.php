@@ -26,88 +26,84 @@ $errorMessage = 'There was an error while submitting the form. Please try again 
  *  LET'S DO THE SENDING
  */
 
-// if you are not debugging and don't need error reporting, turn this off by error_reporting(0);
-error_reporting(E_ALL & ~E_NOTICE);
+// Hide raw errors from users in production
+error_reporting(0);
 
 require_once('../database/db.php');
 
-class Email{
+class Email {
     private $conn;
 
-    function __construct(){
-        // Create connection
-        $this->conn = new mysqli(HOST, SIBEUX, pass, DB);
-        // Check connection
-        if ($this->conn->connect_error) {
-            http_response_code(500);
-            die("Connection failed: " . $this->conn->connect_error);
-        }
+    function __construct($conn) {
+        $this->conn = $conn;
     }
 
-    function __destruct()
-    {
-        // tutup koneksi
-        $this->conn->close();
-    }
-
-    function create($data){
-        foreach ($data as $key => $value) {
-            $value = is_array($value) ? trim(implode(',', $value)) : trim($value);
-            $data[$key] = strlen($value) > 0 ? $value : null;
+    function create($data) {
+        $cleaned = [];
+        foreach (['InputName', 'InputEmail', 'InputSubject', 'InputMessage'] as $key) {
+            $value = $data[$key] ?? '';
+            $value = is_array($value) ? trim(implode(',', $value)) : trim((string) $value);
+            $cleaned[$key] = strlen($value) > 0 ? $value : null;
         }
-        // tambahkan data email baru
+
+        if ($cleaned['InputName'] === null || $cleaned['InputEmail'] === null || $cleaned['InputMessage'] === null) {
+            throw new \InvalidArgumentException('Required fields are missing');
+        }
+
+        if (!filter_var($cleaned['InputEmail'], FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Invalid email address');
+        }
+
+        if (
+            strlen($cleaned['InputName']) > 150 ||
+            strlen($cleaned['InputEmail']) > 254 ||
+            strlen((string) $cleaned['InputSubject']) > 255 ||
+            strlen($cleaned['InputMessage']) > 5000
+        ) {
+            throw new \InvalidArgumentException('Input exceeds maximum length');
+        }
+
         $query = "INSERT INTO email VALUES(?, ?, ?, ?, NULL)";
         $sql = $this->conn->prepare($query);
+        if (!$sql) {
+            error_log('Contact form prepare failed: ' . $this->conn->error);
+            throw new \RuntimeException('Database error');
+        }
+
         $sql->bind_param(
-            "ssss", 
-            $data['InputName'], 
-            $data['InputEmail'], 
-            $data['InputSubject'], 
-            $data['InputMessage']
+            "ssss",
+            $cleaned['InputName'],
+            $cleaned['InputEmail'],
+            $cleaned['InputSubject'],
+            $cleaned['InputMessage']
         );
-            try{
-                $sql->execute();
-            } catch (Exception $e) {
-                $sql->close();
-                http_response_code(500);
-                die($e->getMessage());
-            }
+
+        if (!$sql->execute()) {
+            error_log('Contact form execute failed: ' . $sql->error);
             $sql->close();
+            throw new \RuntimeException('Database error');
+        }
+
+        $sql->close();
     }
 }
 
-try
-{
-
-    if(count($_POST) == 0) throw new \Exception('Form is empty');
-            
-    $emailText = "You have a new message from your contact form\n=============================\n";
-
-    foreach ($_POST as $key => $value) {
-        // If the field exists in the $fields array, include it in the email 
-        if (isset($fields[$key])) {
-            $emailText .= "$fields[$key]: $value\n";
-        }
+try {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || count($_POST) === 0) {
+        throw new \Exception('Form is empty');
     }
 
-    // All the neccessary headers for the email.
-    $headers = array('Content-Type: text/plain; charset="UTF-8";',
-        'From: ' . $from,
-        'Reply-To: ' . $from,
-        'Return-Path: ' . $from,
-    );
-    
-    // Send email
-    // mail($sendTo, $subject, $emailText, implode("\n", $headers));
-    $email = new Email();
-
+    $email = new Email($db);
     $email->create($_POST);
 
     $responseArray = array('type' => 'success', 'message' => $okMessage);
-}
-catch (\Exception $e)
-{
+} catch (\Exception $e) {
+    http_response_code(400);
     $responseArray = array('type' => 'danger', 'message' => $errorMessage);
+} finally {
+    if (isset($db) && $db instanceof mysqli) {
+        $db->close();
+    }
 }
 
 
@@ -121,5 +117,5 @@ if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQ
 }
 // else just display the message
 else {
-    echo $responseArray['message'];
+    echo htmlspecialchars($responseArray['message'], ENT_QUOTES, 'UTF-8');
 }

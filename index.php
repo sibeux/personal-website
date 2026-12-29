@@ -354,22 +354,25 @@ include './database/db.php';
                             <span class="icon icon-social-youtube"></span>
                             <div class="details">
                                 <?php
-                                // Calling api form youtube
-                                $youtube_subscribers = file_get_contents(
-                                    'https://www.googleapis.com/youtube/v3/channels?part=statistics&id=UCIIwrwKxcrTXlyYlRmBV7hg&key=AIzaSyBU6wpZJjTM-yRG3dVcDtpoIiW09-S5sXg'
-                                );
-
-                                // Decoding json youtube api response
-                                $youtube_api_response = json_decode($youtube_subscribers, true);
+                                $youtube_api_key = getenv('YOUTUBE_API_KEY') ?: '';
+                                $youtube_api_response = null;
+                                if ($youtube_api_key !== '') {
+                                    $youtube_subscribers = @file_get_contents(
+                                        'https://www.googleapis.com/youtube/v3/channels?part=statistics&id=UCIIwrwKxcrTXlyYlRmBV7hg&key=' . rawurlencode($youtube_api_key)
+                                    );
+                                    if ($youtube_subscribers !== false) {
+                                        $youtube_api_response = json_decode($youtube_subscribers, true);
+                                    }
+                                }
 
                                 // get count of youtube subscribers.
-                                $subscribers_count = intval($youtube_api_response['items'][0]['statistics']['subscriberCount']);
+                                $subscribers_count = intval($youtube_api_response['items'][0]['statistics']['subscriberCount'] ?? 0);
 
                                 // get count of youtube views
-                                $views_count = intval($youtube_api_response['items'][0]['statistics']['viewCount']);
+                                $views_count = intval($youtube_api_response['items'][0]['statistics']['viewCount'] ?? 0);
 
                                 // get count of youtube videos
-                                $videos_count = intval($youtube_api_response['items'][0]['statistics']['videoCount']);
+                                $videos_count = intval($youtube_api_response['items'][0]['statistics']['videoCount'] ?? 0);
 
                                 // print count of youtube subscribers.
                                 // echo $subscribers_count;

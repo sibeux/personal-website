@@ -25,14 +25,24 @@ function getSubstring($input, $length)
 
 $inputString = $_GET['token'];
 $result = getSubstring($inputString, strlen($inputString) - 20);
-$id_transaksi = $result;
+$id_transaksi = (int) $result;
+$id_user = (int) ($_SESSION['id_user'] ?? 0);
 
-$query = mysqli_query($db, "SELECT * FROM transaksi WHERE id_transaksi = $id_transaksi");
-if (mysqli_num_rows($query) == 0) {
+$stmt = $db->prepare(
+    'SELECT transaksi.* FROM transaksi
+     JOIN customers ON transaksi.id_customer = customers.id_customer
+     WHERE transaksi.id_transaksi = ? AND customers.id_user = ?'
+);
+$stmt->bind_param('ii', $id_transaksi, $id_user);
+$stmt->execute();
+$query = $stmt->get_result();
+if ($query->num_rows === 0) {
+    $stmt->close();
     header("Location: ./home.php");
     exit;
 }
-$row = mysqli_fetch_assoc($query);
+$row = $query->fetch_assoc();
+$stmt->close();
 
 $transaksi = new Transaksi(
     $row['id_transaksi'],
@@ -91,32 +101,30 @@ function setSelectedTypeOption($transaksi)
                 <div class="text-lg font-semibold">Ubah Data</div>
             </div>
             <div class="mt-1">
-                <form action="" class="update" data-id="<?php echo $transaksi->getIdTransaksi() ?>"
-                    data-oldtotal="<?php echo $transaksi->getTotalTransaksi() ?>"
-                    data-oldtype="<?php echo $transaksi->getTypeTransaksi() ?>" method="post">
+                <form action="" class="update" data-id="<?php echo (int) $transaksi->getIdTransaksi(); ?>"
+                    data-oldtotal="<?php echo htmlspecialchars((string) $transaksi->getTotalTransaksi(), ENT_QUOTES, 'UTF-8'); ?>"
+                    data-oldtype="<?php echo htmlspecialchars($transaksi->getTypeTransaksi(), ENT_QUOTES, 'UTF-8'); ?>" method="post">
 
                     <div class="flex flex-col mb-2">
                         <label for="nama">Nama Transaksi</label>
                         <input class="border border-gray-400 rounded-sm py-1 pl-1" type="text" name="name"
-                            value="<?php echo $transaksi->getNameTransaksi() ?>" required>
+                            value="<?php echo htmlspecialchars($transaksi->getNameTransaksi(), ENT_QUOTES, 'UTF-8'); ?>" required>
                     </div>
                     <div class="flex flex-col mb-2">
                         <label for="tanggal">Tanggal</label>
                         <input class="border border-gray-400 rounded-sm py-1 pl-1" type="date" name="date"
-                            value="<?php echo $transaksi->getDateTransaksi() ?>" required>
+                            value="<?php echo htmlspecialchars($transaksi->getDateTransaksi(), ENT_QUOTES, 'UTF-8'); ?>" required>
                     </div>
                     <div class="flex flex-col mb-2 rounded-sm">
                         <label for="jenis">Jenis Transaksi</label>
                         <select class="border border-gray-400 rounded-sm py-1 pl-1" name="type" id="type" required>
                             <?php setSelectedTypeOption($transaksi); ?>
                         </select>
-                        <!-- <label for="jenis">Jenis Transaksi</label>
-                        <input class="border border-gray-400 rounded-sm" type="text" name="jenis"> -->
                     </div>
                     <div class="flex flex-col mb-2">
                         <label for="jumlah">Jumlah Transaksi</label>
                         <input class="border border-gray-400 rounded-sm py-1 pl-1" type="number" name="total"
-                            value="<?php echo $transaksi->getTotalTransaksi() ?>" required>
+                            value="<?php echo htmlspecialchars((string) $transaksi->getTotalTransaksi(), ENT_QUOTES, 'UTF-8'); ?>" required>
                     </div>
                     <div class="flex justify-center mt-4 mb-2">
                         <button class="bg-indigo-600 rounded-md text-white font-semibold py-1 px-2"

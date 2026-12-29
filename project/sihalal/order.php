@@ -11,34 +11,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $method = $_GET['method'] ?? '';
 }
 
-function getOrderHistory($id_user)
+function respondJsonRows($stmt)
 {
-    global $sql;
-
-    $sql = "SELECT pesanan.*, produk.id_user as id_user_toko, user.nama_user, user.nama_toko, produk.nama_produk, produk.foto_produk_1,
-    (SELECT COUNT(*) FROM favorite WHERE favorite.id_produk = produk.id_produk and favorite.id_user = $id_user) as is_favorite
-            FROM `pesanan`
-            join produk USING(id_produk)
-            join user on user.id_user = produk.id_user
-            where pesanan.id_user = $id_user 
-            ORDER BY pesanan.tanggal_pesanan DESC;";
+    if (!$stmt->execute()) {
+        error_log('order execute failed: ' . $stmt->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        $stmt->close();
+        return;
+    }
+    $result = $stmt->get_result();
+    $rows = [];
+    while ($row = $result->fetch_assoc()) {
+        array_walk_recursive($row, function (&$item) {
+            if (is_string($item)) {
+                $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
+            }
+        });
+        $rows[] = $row;
+    }
+    $stmt->close();
+    echo json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
-function getOrderHistoryCount($id_user)
+function getOrderHistory($db, $id_user)
 {
-    global $sql;
+    $id_user = (int) $id_user;
+    $stmt = $db->prepare(
+        'SELECT pesanan.*, produk.id_user as id_user_toko, user.nama_user, user.nama_toko, produk.nama_produk, produk.foto_produk_1,
+            (SELECT COUNT(*) FROM favorite WHERE favorite.id_produk = produk.id_produk AND favorite.id_user = ?) as is_favorite
+        FROM `pesanan`
+        JOIN produk USING(id_produk)
+        JOIN user ON user.id_user = produk.id_user
+        WHERE pesanan.id_user = ?
+        ORDER BY pesanan.tanggal_pesanan DESC'
+    );
+    if (!$stmt) {
+        error_log('order getOrderHistory prepare failed: ' . $db->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        return;
+    }
+    $stmt->bind_param('ii', $id_user, $id_user);
+    respondJsonRows($stmt);
+}
 
-    $sql = "SELECT
-(SELECT count(*)
-    FROM `pesanan`
-    where pesanan.id_user = $id_user and not status_pesanan = 'selesai' and not status_pesanan = 'ulas'
-    and not status_pesanan = 'batal' and not status_pesanan = 'batal_toko') as jumlah_pesanan,
-(SELECT count(*)  
-FROM pesanan
-join produk on produk.id_produk = pesanan.id_produk
-JOIN user on produk.id_user = user.id_user
-WHERE user.id_user = $id_user and not status_pesanan = 'selesai' and not status_pesanan = 'ulas'
-and not status_pesanan = 'batal' and not status_pesanan = 'batal_toko') as jumlah_pesanan_toko;";
+function getOrderHistoryCount($db, $id_user)
+{
+    $id_user = (int) $id_user;
+    $stmt = $db->prepare(
+        "SELECT
+            (SELECT count(*)
+             FROM `pesanan`
+             WHERE pesanan.id_user = ? AND NOT status_pesanan = 'selesai' AND NOT status_pesanan = 'ulas'
+             AND NOT status_pesanan = 'batal' AND NOT status_pesanan = 'batal_toko') as jumlah_pesanan,
+            (SELECT count(*)
+             FROM pesanan
+             JOIN produk ON produk.id_produk = pesanan.id_produk
+             JOIN user ON produk.id_user = user.id_user
+             WHERE user.id_user = ? AND NOT status_pesanan = 'selesai' AND NOT status_pesanan = 'ulas'
+             AND NOT status_pesanan = 'batal' AND NOT status_pesanan = 'batal_toko') as jumlah_pesanan_toko"
+    );
+    if (!$stmt) {
+        error_log('order getOrderHistoryCount prepare failed: ' . $db->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        return;
+    }
+    $stmt->bind_param('ii', $id_user, $id_user);
+    respondJsonRows($stmt);
 }
 
 function createOrder($db)
@@ -97,10 +138,11 @@ function createOrder($db)
                 if ($stmt->execute()) {
                     $response = ["status" => "success"];
                 } else {
+                    error_log('sihalal order query failed: ' . $stmt->error);
+                    http_response_code(500);
                     $response = [
                         "status" => "error",
-                        "message" => "Failed to execute the query.",
-                        "error" => $stmt->error // Pesan error untuk debugging
+                        "message" => "Failed to execute the query."
                     ];
                 }
             } else {
@@ -109,10 +151,11 @@ function createOrder($db)
                 echo 'Could not prepare statement!';
             }
         } else {
+            error_log('sihalal order query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -142,10 +185,11 @@ function changeOrderStatus($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('sihalal order query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -158,12 +202,14 @@ function changeOrderStatus($db)
     }
 }
 
+header('Content-Type: application/json');
+
 switch ($method) {
     case 'get_order_history':
-        getOrderHistory($_GET['id_user']);
+        getOrderHistory($db, $_GET['id_user'] ?? 0);
         break;
     case 'get_order_history_count':
-        getOrderHistoryCount($_GET['id_user']);
+        getOrderHistoryCount($db, $_GET['id_user'] ?? 0);
         break;
     case 'create_order':
         createOrder($db);
@@ -173,45 +219,6 @@ switch ($method) {
         break;
     default:
         break;
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $result = $db->query($sql);
-
-    // Check if the query was successful
-    if (!$result) {
-        die("Query failed: " . (is_object($db) ? $db->error : 'Database connection error'));
-    }
-
-    // Create an array to store the data
-    $data = array();
-
-    // Check if there is any data
-    if ($result->num_rows > 0) {
-        // Loop through each row of data
-        while ($row = $result->fetch_assoc()) {
-            // Clean up the data to handle special characters
-            array_walk_recursive($row, function (&$item) {
-                if (is_string($item)) {
-                    $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
-                }
-            });
-
-            // Add each row to the data array
-            $data[] = $row;
-        }
-    }
-
-    // Convert the data array to JSON format
-    $json_data = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-    // Check if JSON conversion was successful
-    if ($json_data === false) {
-        die("JSON encoding failed");
-    }
-
-    // Output the JSON data
-    echo $json_data;
 }
 
 $db->close();

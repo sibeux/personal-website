@@ -2,18 +2,25 @@
 session_start();
 include ("../database/connection.php");
 
-if (isset($_COOKIE['id_user']) && isset($_COOKIE['token'])) {
-    $id_user = $_COOKIE['id_user'];
-    $token = $_COOKIE['token'];
+if (REMEMBER_ME_SECRET !== '' && isset($_COOKIE['id_user']) && isset($_COOKIE['token'])) {
+    $id_user = (int) $_COOKIE['id_user'];
+    $token = (string) $_COOKIE['token'];
 
-    // fetch data from database
-    $result = $db->query("SELECT email FROM users WHERE id_user = $id_user");
-    $row = mysqli_fetch_assoc($result);
+    $stmt = $db->prepare('SELECT email FROM users WHERE id_user = ?');
+    if ($stmt) {
+        $stmt->bind_param('i', $id_user);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
 
-    // check if the token is valid
-    if ($token === hash('sha256', $row['email'])) {
-        $_SESSION['login'] = true;
-        $_SESSION['id_user'] = $id_user;
+        if ($row && isset($row['email'])) {
+            $expected = hash_hmac('sha256', $id_user . '|' . $row['email'], REMEMBER_ME_SECRET);
+            if (hash_equals($expected, $token)) {
+                session_regenerate_id(true);
+                $_SESSION['login'] = true;
+                $_SESSION['id_user'] = $id_user;
+            }
+        }
     }
 }
 

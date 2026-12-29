@@ -11,10 +11,10 @@
     <h1>Image Viewer and Downloader</h1>
     <form method="post" action="">
         <label for="base_url">Base URL (without index):</label><br>
-        <input type="text" id="base_url" name="base_url" placeholder="https://example.com/image" required><br><br>
+        <input type="url" id="base_url" name="base_url" placeholder="https://example.com/image" required><br><br>
 
-        <label for="image_count">Number of Images:</label><br>
-        <input type="number" id="image_count" name="image_count" min="1" required><br><br>
+        <label for="image_count">Number of Images (max 20):</label><br>
+        <input type="number" id="image_count" name="image_count" min="1" max="20" required><br><br>
 
         <label for="extension">Image Extension:</label><br>
         <select id="extension" name="extension" required>
@@ -28,81 +28,111 @@
     </form>
 
     <?php
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $base_url = rtrim($_POST['base_url'], '/');
-        $image_count = intval($_POST['image_count']);
-        $extension = $_POST['extension'];
-
-        echo "<h2>Generated Images:</h2>";
-        echo "<div style='display: flex; flex-wrap: wrap;'>";
-
-        $image_urls = [];
-        for ($i = 1; $i <= $image_count; $i++) {
-            $image_url = $base_url . "/" . $i . ".$extension";
-            $image_urls[] = $image_url;
-            echo "<div style='margin: 10px;'>";
-            echo "<img src='$image_url' alt='Image $i' style='width: 150px; height: auto; display: block;'>";
-            echo "</div>";
+    function isSafeExternalUrl($url)
+    {
+        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+            return false;
         }
-
-        echo "</div>";
-
-        $zip_file = 'images.zip';
-        $zip = new ZipArchive;
-
-        if ($zip->open($zip_file, ZipArchive::CREATE) === TRUE) {
-            foreach ($image_urls as $index => $url) {
-                // Get image content using cURL (better SSL handling)
-                $image_content = fetch_image($url);
-                if ($image_content !== false) {
-                    // Save as selected extension
-                    $zip->addFromString("image-" . ($index + 1) . ".$extension", $image_content);
-                } else {
-                    echo "<p style='color: red;'>Failed to fetch image: $url</p>";
-                }
-            }
-            $zip->close();
-
-            echo "<a href='$zip_file' download>Download All Images</a>";
-        } else {
-            echo "<p style='color: red;'>Failed to create zip file.</p>";
+        $parts = parse_url($url);
+        $scheme = strtolower($parts['scheme'] ?? '');
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return false;
         }
+        $host = $parts['host'] ?? '';
+        if ($host === '') {
+            return false;
+        }
+        // Reject private/reserved/loopback IPs to prevent SSRF
+        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : gethostbyname($host);
+        if (!$ip || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return false;
+        }
+        return true;
     }
 
-    // Function to fetch image content using cURL (better SSL handling)
     function fetch_image($url)
     {
+        if (!isSafeExternalUrl($url)) {
+            return false;
+        }
+
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+        curl_setopt($ch, CURLOPT_USERAGENT, "Mozilla/5.0");
 
-        // Disable SSL verification temporarily (not recommended for production)
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);  // Disables peer verification
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);  // Disables host verification
-    
-        // Set a user-agent to simulate a real browser request
-        curl_setopt($ch, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36");
-
-        // Execute the cURL request
         $image_content = curl_exec($ch);
 
         if (curl_errno($ch)) {
-            // Handle cURL error
-            echo 'cURL error: ' . curl_error($ch);
+            error_log('image-downloader cURL error: ' . curl_error($ch));
             curl_close($ch);
             return false;
         }
 
-        // Check if the content is an image
-        $content_type = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $content_type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         curl_close($ch);
 
-        // Validate that the content is an image
-        if (strpos($content_type, 'image') === false) {
-            echo "<p style='color: red;'>Invalid image content for URL: $url. Content type: $content_type</p>";
+        $allowed_types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        $mime_only = strtolower(trim(explode(';', $content_type)[0]));
+        if (!in_array($mime_only, $allowed_types, true)) {
             return false;
         }
 
         return $image_content;
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $base_url = rtrim(trim($_POST['base_url'] ?? ''), '/');
+        $image_count = max(1, min(20, (int) ($_POST['image_count'] ?? 0)));
+        $extension = strtolower($_POST['extension'] ?? '');
+        $allowed_extensions = ['jpg', 'png', 'webp', 'gif'];
+
+        if (!in_array($extension, $allowed_extensions, true)) {
+            echo "<p style='color: red;'>Invalid extension.</p>";
+        } elseif (!isSafeExternalUrl($base_url)) {
+            echo "<p style='color: red;'>Invalid or disallowed base URL.</p>";
+        } else {
+            echo "<h2>Generated Images:</h2>";
+            echo "<div style='display: flex; flex-wrap: wrap;'>";
+
+            $image_urls = [];
+            for ($i = 1; $i <= $image_count; $i++) {
+                $image_url = $base_url . "/" . $i . "." . $extension;
+                $image_urls[] = $image_url;
+                $safe_url = htmlspecialchars($image_url, ENT_QUOTES, 'UTF-8');
+                echo "<div style='margin: 10px;'>";
+                echo "<img src='$safe_url' alt='Image $i' style='width: 150px; height: auto; display: block;'>";
+                echo "</div>";
+            }
+
+            echo "</div>";
+
+            $zip_file = 'images_' . bin2hex(random_bytes(8)) . '.zip';
+            $zip = new ZipArchive;
+
+            if ($zip->open($zip_file, ZipArchive::CREATE) === TRUE) {
+                foreach ($image_urls as $index => $url) {
+                    $image_content = fetch_image($url);
+                    if ($image_content !== false) {
+                        $zip->addFromString("image-" . ($index + 1) . ".$extension", $image_content);
+                    } else {
+                        $safe_url = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+                        echo "<p style='color: red;'>Failed to fetch valid image: $safe_url</p>";
+                    }
+                }
+                $zip->close();
+
+                $safe_zip = htmlspecialchars($zip_file, ENT_QUOTES, 'UTF-8');
+                echo "<a href='$safe_zip' download>Download All Images</a>";
+            } else {
+                echo "<p style='color: red;'>Failed to create zip file.</p>";
+            }
+        }
     }
     ?>
 </body>

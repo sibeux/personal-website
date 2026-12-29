@@ -11,50 +11,55 @@ if (!isset($_SESSION["login"])) {
     exit;
 }
 
-$id_user = $_SESSION['id_user'];
+$id_user = (int) $_SESSION['id_user'];
 
-$query =
-    mysqli_query(
-        $db,
-        "SELECT * FROM transaksi 
-    join customers on transaksi.id_customer = customers.id_customer
-    join users on customers.id_user = users.id_user
-    where users.id_user = $id_user"
-    );
-
-$cash_data = mysqli_query(
-    $db,
-    "SELECT customers.name, cash.total_cash, 
-sum(transaksi.total_transaksi) as 'total_pemasukan', 
-(sum(transaksi.total_transaksi) - cash.total_cash) as 'total_pengeluaran'
-FROM cash
-join customers on customers.id_customer = cash.id_customer
-JOIN transaksi on transaksi.id_customer = customers.id_customer
-JOIN users on customers.id_user = users.id_user 
-WHERE users.id_user = $id_user and transaksi.type_transaksi = 'pemasukan';"
+$stmtTransaksi = $db->prepare(
+    'SELECT transaksi.* FROM transaksi
+     JOIN customers ON transaksi.id_customer = customers.id_customer
+     JOIN users ON customers.id_user = users.id_user
+     WHERE users.id_user = ?'
 );
+$stmtTransaksi->bind_param('i', $id_user);
+$stmtTransaksi->execute();
+$query = $stmtTransaksi->get_result();
 
-$user_cash = mysqli_fetch_assoc($cash_data);
-if ($user_cash['total_cash'] == 0) {
-    $cash_data_only_expense = mysqli_query(
-        $db,
-        "SELECT customers.name, cash.total_cash, 
-sum(transaksi.total_transaksi) as 'total_pengeluaran',
-(sum(transaksi.total_transaksi) + cash.total_cash) as 'total_pemasukan'
-FROM cash
-join customers on customers.id_customer = cash.id_customer
-JOIN transaksi on transaksi.id_customer = customers.id_customer
-JOIN users on customers.id_user = users.id_user 
-WHERE users.id_user = $id_user and transaksi.type_transaksi = 'pengeluaran';"
+$stmtCash = $db->prepare(
+    "SELECT customers.name, cash.total_cash,
+        COALESCE(SUM(transaksi.total_transaksi), 0) AS total_pemasukan,
+        (COALESCE(SUM(transaksi.total_transaksi), 0) - cash.total_cash) AS total_pengeluaran
+     FROM cash
+     JOIN customers ON customers.id_customer = cash.id_customer
+     JOIN transaksi ON transaksi.id_customer = customers.id_customer
+     JOIN users ON customers.id_user = users.id_user
+     WHERE users.id_user = ? AND transaksi.type_transaksi = 'pemasukan'"
+);
+$stmtCash->bind_param('i', $id_user);
+$stmtCash->execute();
+$user_cash = $stmtCash->get_result()->fetch_assoc();
+$stmtCash->close();
+
+if (!$user_cash || $user_cash['total_cash'] == 0) {
+    $stmtCashExp = $db->prepare(
+        "SELECT customers.name, cash.total_cash,
+            COALESCE(SUM(transaksi.total_transaksi), 0) AS total_pengeluaran,
+            (COALESCE(SUM(transaksi.total_transaksi), 0) + cash.total_cash) AS total_pemasukan
+         FROM cash
+         JOIN customers ON customers.id_customer = cash.id_customer
+         JOIN transaksi ON transaksi.id_customer = customers.id_customer
+         JOIN users ON customers.id_user = users.id_user
+         WHERE users.id_user = ? AND transaksi.type_transaksi = 'pengeluaran'"
     );
-    $user_cash = mysqli_fetch_assoc($cash_data_only_expense);
-};
+    $stmtCashExp->bind_param('i', $id_user);
+    $stmtCashExp->execute();
+    $user_cash = $stmtCashExp->get_result()->fetch_assoc();
+    $stmtCashExp->close();
+}
 
-$formatted_cash = number_format($user_cash['total_cash'], 0, '', '.');
-$user_cash_name = $user_cash['name'];
+$formatted_cash = number_format((float) ($user_cash['total_cash'] ?? 0), 0, '', '.');
+$user_cash_name = htmlspecialchars($user_cash['name'] ?? '', ENT_QUOTES, 'UTF-8');
 $user_cash_total = "Rp{$formatted_cash}";
-$user_cash_pemasukan = number_format($user_cash['total_pemasukan'], 0, '', '.');
-$user_cash_pengeluaran = number_format($user_cash['total_pengeluaran'], 0, '', '.');
+$user_cash_pemasukan = number_format((float) ($user_cash['total_pemasukan'] ?? 0), 0, '', '.');
+$user_cash_pengeluaran = number_format((float) ($user_cash['total_pengeluaran'] ?? 0), 0, '', '.');
 
 ?>
 <!DOCTYPE html>
@@ -182,21 +187,25 @@ $user_cash_pengeluaran = number_format($user_cash['total_pengeluaran'], 0, '', '
                             );
 
                             $color_type = $row['type_transaksi'] === 'pemasukan' ? 'bg-green-300' : 'bg-red-300';
-                            $type_name = ucwords($transaksi->getTypeTransaksi());
-                            $type = $transaksi->getTypeTransaksi() === 'pemasukan' ? 'status delivered' : 'status cancelled';
+                            $type_name = htmlspecialchars(ucwords($transaksi->getTypeTransaksi()), ENT_QUOTES, 'UTF-8');
+                            $safe_name = htmlspecialchars($transaksi->getNameTransaksi(), ENT_QUOTES, 'UTF-8');
+                            $safe_date = htmlspecialchars($transaksi->getDateTransaksi(), ENT_QUOTES, 'UTF-8');
+                            $safe_id = (int) $transaksi->getIdTransaksi();
+                            $safe_type = htmlspecialchars($transaksi->getTypeTransaksi(), ENT_QUOTES, 'UTF-8');
+                            $safe_total = htmlspecialchars((string) $transaksi->getTotalTransaksi(), ENT_QUOTES, 'UTF-8');
 
-                            $formatted_number = number_format($transaksi->getTotalTransaksi(), 0, '', '.');
+                            $formatted_number = number_format((float) $transaksi->getTotalTransaksi(), 0, '', '.');
 
                             echo "<tr>
-                            <td class='pr-6'>{$transaksi->getNameTransaksi()}</td>
-                            <td class='px-5'>{$transaksi->getDateTransaksi()}</td>
+                            <td class='pr-6'>{$safe_name}</td>
+                            <td class='px-5'>{$safe_date}</td>
                             <td class='px-6' flex><div class='{$color_type} px-2 mx-1 rounded-md'>{$type_name}</div></td>
                             <td class='px-6'>Rp{$formatted_number}</td>
                             <td class='px-6 flex'>
-                                <div class='bg-yellow-300 px-2 mx-1 rounded-md'><button class='edit' data-id='{$transaksi->getIdTransaksi()}'>Edit</button></div>
-                                <div class='bg-red-500 px-2 mx-1 rounded-md'><button class='delete' data-id='{$transaksi->getIdTransaksi()}'
-                            data-type='{$transaksi->getTypeTransaksi()}'
-                            data-total='{$transaksi->getTotalTransaksi()}'>Delete</button></div>
+                                <div class='bg-yellow-300 px-2 mx-1 rounded-md'><button class='edit' data-id='{$safe_id}'>Edit</button></div>
+                                <div class='bg-red-500 px-2 mx-1 rounded-md'><button class='delete' data-id='{$safe_id}'
+                            data-type='{$safe_type}'
+                            data-total='{$safe_total}'>Delete</button></div>
                             </td>
                     </tr>";
                             $index++;

@@ -3,49 +3,58 @@ session_start();
 
 include '../../database/connection.php';
 
-if ($query = $db->prepare('SELECT * FROM users WHERE email = ?')) {
-    $query->bind_param('s', $_POST['email']);
+header('Content-Type: application/json');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['login' => 'false']);
+    $db->close();
+    exit;
+}
+
+$emailInput = trim($_POST['email'] ?? '');
+$passwordInput = (string) ($_POST['password'] ?? '');
+
+if ($query = $db->prepare('SELECT id_user, email, password FROM users WHERE email = ?')) {
+    $query->bind_param('s', $emailInput);
     $query->execute();
     $query->store_result();
     if ($query->num_rows > 0) {
         $query->bind_result($id_user, $email, $hashedPassword);
         $query->fetch();
-        if (password_verify($_POST['password'], $hashedPassword)) {
-            // set session
+        if (password_verify($passwordInput, $hashedPassword)) {
+            session_regenerate_id(true);
             $_SESSION['login'] = true;
-            $_SESSION['id_user'] = $id_user;
+            $_SESSION['id_user'] = (int) $id_user;
 
-            // set cookie
-            if (isset($_POST['remember'])) {
+            // Only issue remember-me cookies when a server secret is configured
+            if (isset($_POST['remember']) && REMEMBER_ME_SECRET !== '') {
+                $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+                $cookieOpts = [
+                    'expires' => time() + (86400 * 7),
+                    'path' => '/',
+                    'secure' => $isSecure,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ];
 
-                // create new cookie
-                setcookie(
-                    'id_user',
-                    $id_user,
-                    time() + (86400 * 7),
-                    "/"
-                ); // 86400 = 1 day 
-
-                setcookie(
-                    'token',
-                    hash('sha256', $email),
-                    time() + (86400 * 7),
-                    '/'
-                );
+                setcookie('id_user', (string) $id_user, $cookieOpts);
+                $hmac = hash_hmac('sha256', $id_user . '|' . $email, REMEMBER_ME_SECRET);
+                setcookie('token', $hmac, $cookieOpts);
             }
 
-            $response = ["login" => "true"];
-            echo json_encode($response);
+            echo json_encode(['login' => 'true']);
         } else {
-            $response = ["login" => "false"];
-            echo json_encode($response);
+            echo json_encode(['login' => 'false']);
         }
     } else {
-        $response = ["login" => "false"];
-        echo json_encode($response);
+        echo json_encode(['login' => 'false']);
     }
     $query->close();
 } else {
-    exit();
+    error_log('user-login prepare failed: ' . $db->error);
+    http_response_code(500);
+    echo json_encode(['login' => 'false']);
 }
+
 $db->close();

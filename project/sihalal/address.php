@@ -222,12 +222,39 @@ function deleteUserAddress($db, $data)
     }
 }
 
-function getUserAddress($id_user)
+function getUserAddress($db, $id_user)
 {
-    global $sql;
-
-    $sql = "SELECT * FROM alamat WHERE id_user = $id_user";
+    $id_user = (int) $id_user;
+    $stmt = $db->prepare('SELECT * FROM alamat WHERE id_user = ?');
+    if (!$stmt) {
+        error_log('address prepare failed: ' . $db->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        return;
+    }
+    $stmt->bind_param('i', $id_user);
+    if (!$stmt->execute()) {
+        error_log('address execute failed: ' . $stmt->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        $stmt->close();
+        return;
+    }
+    $result = $stmt->get_result();
+    $rows = [];
+    while ($row = $result->fetch_assoc()) {
+        array_walk_recursive($row, function (&$item) {
+            if (is_string($item)) {
+                $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
+            }
+        });
+        $rows[] = $row;
+    }
+    $stmt->close();
+    echo json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
+
+header('Content-Type: application/json');
 
 switch ($method) {
     case 'send_user_address':
@@ -240,49 +267,10 @@ switch ($method) {
         deleteUserAddress($db, $data);
         break;
     case 'get_user_address':
-        getUserAddress($id_user);
+        getUserAddress($db, $id_user);
         break;
     default:
         break;
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $result = $db->query($sql);
-
-    // Check if the query was successful
-    if (!$result) {
-        die("Query failed: " . (is_object($db) ? $db->error : 'Database connection error'));
-    }
-
-    // Create an array to store the data
-    $data = array();
-
-    // Check if there is any data
-    if ($result->num_rows > 0) {
-        // Loop through each row of data
-        while ($row = $result->fetch_assoc()) {
-            // Clean up the data to handle special characters
-            array_walk_recursive($row, function (&$item) {
-                if (is_string($item)) {
-                    $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
-                }
-            });
-
-            // Add each row to the data array
-            $data[] = $row;
-        }
-    }
-
-    // Convert the data array to JSON format
-    $json_data = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-    // Check if JSON conversion was successful
-    if ($json_data === false) {
-        die("JSON encoding failed");
-    }
-
-    // Output the JSON data
-    echo $json_data;
 }
 
 $db->close();

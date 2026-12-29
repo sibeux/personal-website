@@ -37,10 +37,11 @@ function addNewProduct($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('seller product query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -97,10 +98,11 @@ function updateProduct($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('seller product query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -126,10 +128,11 @@ function deleteProduct($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('seller product query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -155,10 +158,11 @@ function changeViewProduct($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('seller product query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 

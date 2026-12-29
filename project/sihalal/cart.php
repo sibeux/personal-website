@@ -28,10 +28,11 @@ function addCart($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('sihalal cart query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -59,10 +60,11 @@ function deleteCart($db)
         if ($stmt->execute()) {
             $response = ["status" => "success"];
         } else {
+            error_log('sihalal cart query failed: ' . $stmt->error);
+            http_response_code(500);
             $response = [
                 "status" => "error",
-                "message" => "Failed to execute the query.",
-                "error" => $stmt->error // Pesan error untuk debugging
+                "message" => "Failed to execute the query."
             ];
         }
 
@@ -75,17 +77,44 @@ function deleteCart($db)
     }
 }
 
-function readCart()
+function readCart($db)
 {
-    global $sql;
-    $id_user = $_GET['id_user'];
-
-    $sql = "SELECT keranjang.*, produk.nama_produk, produk.foto_produk_1, produk.harga_produk, produk.stok_produk
-FROM `keranjang` 
-JOIN produk USING(id_produk)
-WHERE keranjang.id_user = $id_user;";
+    $id_user = (int) ($_GET['id_user'] ?? 0);
+    $stmt = $db->prepare(
+        'SELECT keranjang.*, produk.nama_produk, produk.foto_produk_1, produk.harga_produk, produk.stok_produk
+        FROM `keranjang`
+        JOIN produk USING(id_produk)
+        WHERE keranjang.id_user = ?'
+    );
+    if (!$stmt) {
+        error_log('cart prepare failed: ' . $db->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        return;
+    }
+    $stmt->bind_param('i', $id_user);
+    if (!$stmt->execute()) {
+        error_log('cart execute failed: ' . $stmt->error);
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Internal server error']);
+        $stmt->close();
+        return;
+    }
+    $result = $stmt->get_result();
+    $rows = [];
+    while ($row = $result->fetch_assoc()) {
+        array_walk_recursive($row, function (&$item) {
+            if (is_string($item)) {
+                $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
+            }
+        });
+        $rows[] = $row;
+    }
+    $stmt->close();
+    echo json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
+header('Content-Type: application/json');
 
 switch ($method) {
     case 'add':
@@ -95,49 +124,10 @@ switch ($method) {
         deleteCart($db);
         break;
     case 'read':
-        readCart();
+        readCart($db);
         break;
     default:
         break;
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $result = $db->query($sql);
-
-    // Check if the query was successful
-    if (!$result) {
-        die("Query failed: " . (is_object($db) ? $db->error : 'Database connection error'));
-    }
-
-    // Create an array to store the data
-    $data = array();
-
-    // Check if there is any data
-    if ($result->num_rows > 0) {
-        // Loop through each row of data
-        while ($row = $result->fetch_assoc()) {
-            // Clean up the data to handle special characters
-            array_walk_recursive($row, function (&$item) {
-                if (is_string($item)) {
-                    $item = htmlentities($item, ENT_QUOTES, 'UTF-8');
-                }
-            });
-
-            // Add each row to the data array
-            $data[] = $row;
-        }
-    }
-
-    // Convert the data array to JSON format
-    $json_data = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-    // Check if JSON conversion was successful
-    if ($json_data === false) {
-        die("JSON encoding failed");
-    }
-
-    // Output the JSON data
-    echo $json_data;
 }
 
 $db->close();
