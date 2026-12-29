@@ -93,6 +93,10 @@ try {
         throw new \Exception('Form is empty');
     }
 
+    if (!$db) {
+        throw new \RuntimeException('Database unavailable');
+    }
+
     $email = new Email($db);
     $email->create($_POST);
 

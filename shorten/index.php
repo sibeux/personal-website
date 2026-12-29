@@ -24,8 +24,9 @@ function isSafeHttpUrl($url)
 
 $messageHtml = '';
 
-// Proses pemendekan URL
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (!$db) {
+    $messageHtml = '<p style="color: red;">Database is currently unavailable.</p>';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $longUrl = trim($_POST['long_url'] ?? '');
 
     if (!isSafeHttpUrl($longUrl)) {
@@ -79,7 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$db->close();
+if ($db instanceof mysqli) {
+    $db->close();
+}
 ?>
 
 <!DOCTYPE html>

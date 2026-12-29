@@ -20,18 +20,17 @@ if (!defined('DB')) {
     define('DB', getenv('DB_NAME') ?: ($localConfig['db'] ?? ''));
 }
 
+$db = null;
+
 if (SIBEUX === '' || DB === '') {
     error_log('Database configuration is missing.');
-    http_response_code(500);
-    exit('Tidak dapat terhubung ke database');
+} else {
+    $conn = new mysqli(HOST, SIBEUX, pass, DB);
+
+    if ($conn->connect_errno) {
+        error_log('Database connection failed (' . $conn->connect_errno . '): ' . $conn->connect_error);
+    } else {
+        $conn->set_charset('utf8mb4');
+        $db = $conn;
+    }
 }
-
-$db = new mysqli(HOST, SIBEUX, pass, DB);
-
-if ($db->connect_errno) {
-    error_log('Database connection failed (' . $db->connect_errno . '): ' . $db->connect_error);
-    http_response_code(500);
-    exit('Tidak dapat terhubung ke database');
-}
-
-$db->set_charset('utf8mb4');

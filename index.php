@@ -777,9 +777,9 @@ include './database/db.php';
                     }
 
                     $query = "SELECT * FROM designs LIMIT 9";
-                    $result = mysqli_query($db, $query);
+                    $result = ($db instanceof mysqli) ? mysqli_query($db, $query) : false;
 
-                    while ($row = mysqli_fetch_array($result)) {
+                    while ($result && ($row = mysqli_fetch_array($result))) {
                         $id = $row['UID'];
                         $title = $row['title'];
                         $filter = $row['filter'];
@@ -890,7 +890,9 @@ include './database/db.php';
                             <?php
                         }
                     }
-                    $db->close();
+                    if ($db instanceof mysqli) {
+                        $db->close();
+                    }
                     ?>
 
                     <!-- more button -->

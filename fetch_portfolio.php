@@ -2,6 +2,13 @@
 // Database connection
 include './database/db.php';
 
+if (!$db) {
+    header('Content-Type: application/json');
+    http_response_code(503);
+    echo json_encode(['error' => 'Database unavailable', 'items' => [], 'total_pages' => 0, 'current_page' => 1]);
+    exit;
+}
+
 function getIcon($filter)
 {
     if ($filter == "Poster") {
