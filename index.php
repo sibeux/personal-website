@@ -1,6 +1,8 @@
 <?php
 include './database/db.php';
 
+$page = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+$total_pages = 1;
 ?>
 <!DOCTYPE html>
 <html lang="en-US">

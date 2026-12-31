@@ -3,6 +3,11 @@ Options +FollowSymLinks -MultiViews
 RewriteEngine On
 RewriteBase /
 
+# Block direct web access to sensitive config files
+<FilesMatch "(^\.env(\..+)?$|^config\.local\.php$)">
+    Require all denied
+</FilesMatch>
+
 # To externally redirect /dir/foo.php to /dir/foo
 RewriteCond %{REQUEST_METHOD} !POST
 RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s([^.]+)\.php [NC]
