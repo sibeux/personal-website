@@ -1,0 +1,59 @@
+name: Deploy Personal Website
+
+on:
+  push:
+    branches:
+      - MyProgram
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-personal-website-production
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to shared hosting via SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+
+          tar -czf - \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='./.gitignore' \
+            --exclude='./.env' \
+            --exclude='./.env.*' \
+            --exclude='config.local.php' \
+            --exclude='./project/sihalal/uploads' \
+            --exclude='./push.bat' \
+            --exclude='./prepros.config' \
+            --exclude='./prepros-6.config' \
+            --exclude='*.ini' \
+            --exclude='./README.md' \
+            -C . . | ssh \
+            -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -p 2223 \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            sibn9212@jembayan.iixcp.rumahweb.net \
+            '
+              target="/home/sibn9212/public_html"
+              mkdir -p "$target"
+              tar -xzf - -C "$target"
+            '
